@@ -5,7 +5,7 @@ See docs/PROTOCOL.md for the byte-level description.
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import libusb_package
 import usb.core
@@ -95,8 +95,10 @@ def packetize(jpeg: bytes) -> bytes:
 class LyDisplay:
     """An open connection to one panel. Use as a context manager."""
 
-    def __init__(self, timeout_ms: int = 1000):
+    def __init__(self, timeout_ms: int = 1000, rotate: str = "auto"):
+        """rotate: "auto" uses the panel's own setting; "0" or "180" overrides it."""
         self.timeout_ms = timeout_ms
+        self.rotate = rotate
         self.dev = None
         self.info: PanelInfo | None = None
 
@@ -110,7 +112,10 @@ class LyDisplay:
         try:
             dev.write(EP_OUT, DEVICE_INFO_QUERY, timeout=self.timeout_ms)
             reply = bytes(dev.read(EP_IN, 512, timeout=self.timeout_ms))
-            self.info = parse_device_info(reply)
+            info = parse_device_info(reply)
+            if self.rotate != "auto":
+                info = replace(info, rotate_180=self.rotate == "180")
+            self.info = info
         except Exception:
             self.close()
             raise

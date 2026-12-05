@@ -27,67 +27,78 @@ To find your panel's USB id, open Device Manager, find `USBDISPLAY`, then Proper
 Hardware Ids. Other Thermalright USB panels use related protocols; see
 [docs/PROTOCOL.md](docs/PROTOCOL.md) if you'd like to help add one.
 
-## Install (Windows 10/11, x64)
+## Install
 
-You need [Python 3.10 or newer](https://www.python.org/downloads/) and the panel plugged in.
-**Close TRCC first** (and stop it from starting with Windows); only one program can use the panel at a time.
+**No technical knowledge needed.** You need Windows 10 or 11 (64-bit), the panel's USB cable plugged in,
+and an internet connection during setup.
+
+1. Go to the [**latest release**](https://github.com/call-in-code/thermalright-monitor/releases/latest) and
+   download the `ThermalrightMonitor-….zip` file under **Assets**.
+2. Right-click the downloaded file, choose **Extract All…**, then **Extract**.
+3. In the extracted folder, double-click **Install.cmd**.
+   - If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+   - When Windows asks to allow changes, click **Yes**.
+4. Follow the steps in the window. It closes TRCC if it's running (only one program can use the panel),
+   shows a test picture and asks whether it looks right, then sets everything up.
+5. When it says **All done!**, drag the new thin monitor to the right place in
+   **Settings › System › Display** and click **Apply**.
+
+The panel then works by itself every time you sign in. The download includes a **READ ME FIRST.txt**
+with the same steps and help for common problems.
+
+### Uninstall
+
+**Settings › Apps › Installed apps › Thermalright Monitor › Uninstall**. This removes the program and the
+virtual monitor, and lets TRCC start with Windows again if setup had turned that off.
+
+### If something doesn't work
+
+- **"The panel did not answer"**: check the USB cable and close TRCC, including its icon next to the clock.
+- **The panel stays dark after setup**: restart the computer; if it's still dark, run Install.cmd again.
+- **The picture is upside down**: run Install.cmd again and choose "It is upside down" at the test picture.
+- **Anything else**: [open an issue](https://github.com/call-in-code/thermalright-monitor/issues) with
+  everything shown in the setup window. The log is `C:\ProgramData\Thermalright Monitor\trmonitor.log`.
+
+## What setup changes
+
+- Installs the program to `C:\Program Files\Thermalright Monitor`.
+- Downloads the signed [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
+  26.12.3 from its GitHub release, checks its SHA-256 and signature, and adds one virtual monitor at the
+  panel's resolution (settings in `C:\VirtualDisplayDriver\vdd_settings.xml`). If Virtual Display Driver
+  is already installed, it asks first and keeps a backup of your settings.
+- Registers a **Thermalright Monitor** task that starts streaming when you sign in.
+- With your permission, closes TRCC and turns off its start-up entries (restored on uninstall).
+- Adds Thermalright Monitor to Settings › Apps.
+
+## For developers
+
+Run from source with Python 3.10+:
 
 ```powershell
 git clone https://github.com/call-in-code/thermalright-monitor
 cd thermalright-monitor
 py -m venv .venv
-.venv\Scripts\pip install .
-.venv\Scripts\trmonitor test      # the panel should show colour bars and "TOP LEFT" in the top-left corner
+.venv\Scripts\pip install -e ".[test]"
+.venv\Scripts\pytest
+.venv\Scripts\trmonitor test
 ```
 
-If the test card looks right, open PowerShell **as administrator** in the same folder and run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-```
-
-The installer:
-
-- asks the panel for its resolution,
-- downloads Virtual Display Driver 26.12.3 from its GitHub release and checks its SHA-256 and signature,
-- adds one virtual monitor at the panel's resolution (settings in `C:\VirtualDisplayDriver\vdd_settings.xml`),
-- registers a **Thermalright Monitor** task that starts the stream when you sign in.
-
-Then arrange the new monitor next to your others in **Settings › System › Display**.
-
-If you already use Virtual Display Driver for something else, the installer stops rather than change your
-setup. Add the panel's resolution to your settings yourself and run it with `-SkipDriver`.
-
-## Commands
+`scripts\install.ps1` run from an elevated PowerShell in a checkout uses the program in `.venv` instead of
+copying it to Program Files. `-Unattended` skips the questions.
 
 ```
 trmonitor info            what the panel reports (id, resolution, orientation)
 trmonitor test            show a test card
 trmonitor send IMAGE      show one image
-trmonitor stream          mirror the matching monitor onto the panel (what the logon task runs)
+trmonitor stream          mirror the matching monitor onto the panel (what the sign-in task runs)
 trmonitor bench           measure how many frames per second the panel accepts
 ```
 
-`stream` takes `--fps` (default 30) and `--quality` (JPEG quality, default 85). The logon task logs to
-`%LOCALAPPDATA%\thermalright-monitor\trmonitor.log`.
+`--rotate auto|0|180` overrides the orientation for any command. `stream` also takes `--fps` (default 30)
+and `--quality` (JPEG quality, default 85).
 
-## Uninstall
-
-From an elevated PowerShell in the repository folder:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
-```
-
-This removes the task, the virtual monitor and the driver. Use `-KeepDriver` to keep the virtual monitor.
-
-## Troubleshooting
-
-- **`no display with USB id 0416:5408 found`**: the panel isn't plugged in, has a different USB id, or
-  another program (usually TRCC) has it open.
-- **The picture is upside down or mirrored**: run `trmonitor info` and open an issue with the output.
-- **Nothing shows after sign-in**: check the log, and that the virtual monitor in Display settings has
-  the same resolution as `trmonitor info` reports.
+To build the download, run `packaging\build.ps1`; it writes `dist\ThermalrightMonitor-<version>.zip`.
+Pushing a tag `v<version>` makes GitHub Actions build it and publish a release.
 
 ## How it was worked out
 

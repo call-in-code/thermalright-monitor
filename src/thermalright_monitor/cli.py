@@ -6,6 +6,7 @@ import logging
 import sys
 import time
 
+import usb.core
 from PIL import Image
 
 from . import __version__
@@ -14,7 +15,7 @@ from .protocol import LyDisplay
 
 
 def cmd_info(args) -> None:
-    with LyDisplay() as display:
+    with LyDisplay(rotate=args.rotate) as display:
         p = display.info
         print(f"panel id:      {p.device_id}")
         print(f"resolution:    {p.width}x{p.height}  (panel reports {p.reported_size[0]}x{p.reported_size[1]})")
@@ -24,25 +25,25 @@ def cmd_info(args) -> None:
 
 
 def cmd_test(args) -> None:
-    with LyDisplay() as display:
+    with LyDisplay(rotate=args.rotate) as display:
         p = display.info
         display.send_jpeg(to_jpeg(prepare(test_card(p.width, p.height), p)))
         print(f"sent a {p.width}x{p.height} test card; 'TOP LEFT' should be in the top-left corner")
 
 
 def cmd_send(args) -> None:
-    with LyDisplay() as display:
+    with LyDisplay(rotate=args.rotate) as display:
         display.send_jpeg(to_jpeg(prepare(Image.open(args.image), display.info), args.quality))
 
 
 def cmd_stream(args) -> None:
     from .stream import run
 
-    run(args.fps, args.quality)
+    run(args.fps, args.quality, args.rotate)
 
 
 def cmd_bench(args) -> None:
-    with LyDisplay() as display:
+    with LyDisplay(rotate=args.rotate) as display:
         p = display.info
         frames = [to_jpeg(prepare(test_card(p.width, p.height).rotate(i * 3), p), args.quality)
                   for i in range(10)]
@@ -58,6 +59,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trmonitor", description="Use a Thermalright LCD panel as a monitor.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--log", help="write log to this file instead of stderr")
+    parser.add_argument("--rotate", choices=["auto", "0", "180"], default="auto",
+                        help="override the panel's orientation (default: auto)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("info", help="show what the panel reports").set_defaults(func=cmd_info)
@@ -83,7 +86,10 @@ def main(argv: list[str] | None = None) -> None:
     try:
         args.func(args)
     except FileNotFoundError as exc:
-        sys.exit(str(exc))
+        sys.exit(f"{exc}. Is the panel plugged in?")
+    except usb.core.USBError as exc:
+        sys.exit(f"The panel is busy or did not answer ({exc}). Close TRCC (Thermalright Control Center) "
+                 "and any other program using the panel, then try again.")
     except KeyboardInterrupt:
         pass
 

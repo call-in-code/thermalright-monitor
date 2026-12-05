@@ -1,0 +1,89 @@
+THERMALRIGHT MONITOR
+====================
+
+Makes your Thermalright LCD panel (for example the Trofeo Vision 11.3) work as a normal
+Windows monitor. You can drag windows, videos or widgets onto it like any other screen.
+
+It works with panels that show up as "USBDISPLAY" in Device Manager with the hardware id
+USB\VID_0416&PID_5408. If yours is different, setup will tell you.
+
+Nothing on the panel itself is changed. Uninstalling puts everything back the way it was.
+
+
+WHAT YOU NEED
+-------------
+- Windows 10 or 11 (64-bit)
+- The panel's USB cable plugged into the computer
+- An internet connection during setup (to download the free display driver)
+
+
+HOW TO INSTALL
+--------------
+1. If you haven't yet, extract this folder from the zip: right-click the zip file,
+   choose "Extract All...", then "Extract". (Running it from inside the zip won't work.)
+
+2. Double-click "Install.cmd".
+
+   - If a blue "Windows protected your PC" box appears, click "More info", then "Run anyway".
+     This appears because the program is new and not yet known to Microsoft.
+   - When Windows asks "Do you want to allow this app to make changes to your device?",
+     click "Yes".
+
+3. A window opens and walks you through setup. It will:
+
+   - offer to close Thermalright's own app (TRCC) if it is running. Answer Y.
+     Only one program can use the panel at a time.
+   - show a test picture on the panel and ask what you see. Type the number that matches
+     and press Enter. If the picture is upside down, choose 2 and it is fixed for you.
+   - download and install the display driver. Windows may ask once more to install a
+     driver from "SignPath Foundation". Click "Install".
+
+4. When it says "All done!", the Display settings window opens. You will see a new, long,
+   thin monitor. Drag it to where the panel sits on your desk, then click "Apply".
+
+That's it. The panel now starts working by itself every time you sign in to Windows.
+You can delete this folder.
+
+
+TIPS
+----
+- To put something on the panel, drag a window onto it, the same as with a second monitor.
+- To stop windows and the mouse from wandering onto the panel, place it in Display
+  settings at a corner of your main screen instead of along a whole edge.
+- The panel shows about 30 pictures per second, which is fine for system monitors, music
+  players, clocks and video.
+
+
+HOW TO UNINSTALL
+----------------
+Open Settings > Apps > Installed apps, find "Thermalright Monitor", click the "..." next
+to it and choose "Uninstall". (Or double-click "Uninstall.cmd" in this folder.)
+
+This removes the program and the extra monitor. If setup had turned off TRCC, it lets
+TRCC start with Windows again.
+
+
+SOMETHING NOT WORKING?
+----------------------
+"The panel did not answer"
+    Check the USB cable, and close TRCC, including its icon next to the clock
+    (right-click it and choose Exit). Then try again.
+
+The panel stays dark after setup said "All done!"
+    Restart the computer. If it is still dark, run Install.cmd again.
+
+The picture is upside down, or in the wrong place
+    Run Install.cmd again and choose "It is upside down" at the test picture.
+    To change where the panel is on your desk, use Display settings (see step 4).
+
+Windows says it can't install the driver
+    Make sure Windows is up to date and try again. Some company-managed computers block
+    new drivers; ask your IT department.
+
+Still stuck?
+    Open an issue at https://github.com/call-in-code/thermalright-monitor/issues and
+    paste everything shown in the setup window. The log file is
+    C:\ProgramData\Thermalright Monitor\trmonitor.log
+
+
+This project is not made by or affiliated with Thermalright. Use at your own risk.

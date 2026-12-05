@@ -33,10 +33,10 @@ def frame_to_jpeg(frame, panel: PanelInfo, quality: int) -> bytes:
     return to_jpeg(prepare(img, panel), quality)
 
 
-def run(fps: float = 30, quality: int = 85) -> None:
+def run(fps: float = 30, quality: int = 85, rotate: str = "auto") -> None:
     """Stream forever, reconnecting when the panel or the monitor goes away."""
     frame_s = 1.0 / fps
-    display = LyDisplay()
+    display = LyDisplay(rotate=rotate)
     cam = None
     while True:
         try:

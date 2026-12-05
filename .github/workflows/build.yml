@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path src/thermalright_monitor/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+
+      - name: Test and build
+        shell: pwsh
+        run: ./packaging/build.ps1 -Python python
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThermalrightMonitor
+          path: dist/*.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          $notes = (Get-Content -Raw packaging/release-notes.md) -replace '\{SHA256\}', $hash -replace '\{ZIP\}', $zip.Name
+          Set-Content -Path notes.md -Value $notes
+          gh release create $env:GITHUB_REF_NAME $zip.FullName --title "Thermalright Monitor $env:GITHUB_REF_NAME" --notes-file notes.md
