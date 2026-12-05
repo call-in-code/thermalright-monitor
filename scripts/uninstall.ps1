@@ -80,12 +80,20 @@ try {
     Remove-Item -Path $UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue
 
-    # This script may be running from the folder being removed (via its Uninstall.cmd), so remove it
-    # once the window that started us has closed.
     if (Test-Path $InstallDir) {
-        $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
-        $cleanup = "Wait-Process -Id $parent -ErrorAction SilentlyContinue; Start-Sleep 1; Remove-Item -Recurse -Force '$InstallDir'"
-        Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $cleanup
+        Remove-Item -Recurse -Force "$InstallDir\app", "$InstallDir\disabled-startup", $StateFile -ErrorAction SilentlyContinue
+        $runningFromInstallDir = $PSScriptRoot.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase)
+        if (-not $runningFromInstallDir) {
+            Remove-Item -Recurse -Force $InstallDir
+        }
+        else {
+            # Uninstall.cmd in this folder is still running, so remove the folder once its window has closed,
+            # unless setup has been run again in the meantime.
+            $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+            $cleanup = "Wait-Process -Id $parent -ErrorAction SilentlyContinue; Start-Sleep 1; " +
+                "if (-not (Test-Path '$InstallDir\app') -and -not (Test-Path '$StateFile')) { Remove-Item -Recurse -Force '$InstallDir' }"
+            Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $cleanup
+        }
     }
 
     Write-Host ''

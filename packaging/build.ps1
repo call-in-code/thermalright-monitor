@@ -64,6 +64,37 @@ Copy-Item "$PSScriptRoot\Install.cmd", "$PSScriptRoot\Uninstall.cmd" $out
 Copy-Item "$PSScriptRoot\READ ME FIRST.txt" $out
 Copy-Item "$root\LICENSE" "$out\LICENSE.txt"
 Copy-Item "$PSScriptRoot\THIRD-PARTY-NOTICES.txt" $out
+
+# Bundle the signed Virtual Display Driver (MIT) so setup works without an internet connection.
+$vddVersion = '26.12.3'
+$vddBase = "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/$vddVersion"
+$vddZips = @{
+    x64   = @('VirtualDisplayDriver-x64.Driver.Only.zip', '9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066')
+    arm64 = @('VirtualDisplayDriver-ARM64.Driver.Only.zip', '7cab01391c58219fd37d04d01114a1f9b55241c321b3b0b074ffbaa3868c2274')
+}
+$cache = Join-Path $build 'vdd'
+New-Item -ItemType Directory -Force $cache | Out-Null
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+foreach ($arch in $vddZips.Keys) {
+    $file, $sha = $vddZips[$arch]
+    $zipPath = Join-Path $cache $file
+    if (-not (Test-Path $zipPath)) { Invoke-WebRequest -UseBasicParsing -Uri "$vddBase/$file" -OutFile $zipPath }
+    $got = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()
+    if ($got -ne $sha) { Remove-Item $zipPath; throw "$file has SHA-256 $got, expected $sha" }
+    $dest = Join-Path $out "driver\$arch"
+    Expand-Archive -Path $zipPath -DestinationPath $dest
+    $inf = Get-ChildItem -Recurse $dest -Filter MttVDD.inf | Select-Object -First 1
+    if (-not $inf) { throw "MttVDD.inf missing from $file" }
+    if ($inf.DirectoryName -ne $dest) { Get-ChildItem $inf.DirectoryName | Move-Item -Destination $dest }
+}
+Invoke-WebRequest -UseBasicParsing -OutFile "$out\driver\LICENSE.txt" `
+    -Uri "https://raw.githubusercontent.com/VirtualDrivers/Virtual-Display-Driver/$vddVersion/LICENSE"
+Set-Content -Path "$out\driver\SOURCE.txt" -Value @"
+Virtual Display Driver $vddVersion, unmodified, from
+$vddBase/
+by the Virtual Display Driver contributors, MIT License (see LICENSE.txt).
+Source code: https://github.com/VirtualDrivers/Virtual-Display-Driver
+"@
 $installer = "$out\scripts\install.ps1"
 (Get-Content -Raw $installer) -replace "\`$Version = '[^']*'", "`$Version = '$version'" | Set-Content -NoNewline $installer
 # cmd.exe and Notepad on older Windows need CRLF line endings, whatever the checkout used.

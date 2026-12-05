@@ -14,7 +14,9 @@ WHAT YOU NEED
 -------------
 - Windows 10 or 11 (64-bit)
 - The panel's USB cable plugged into the computer
-- An internet connection during setup (to download the free display driver)
+
+Everything else it needs is in this folder; no internet connection or other downloads
+are needed.
 
 
 HOW TO INSTALL
@@ -35,7 +37,7 @@ HOW TO INSTALL
      Only one program can use the panel at a time.
    - show a test picture on the panel and ask what you see. Type the number that matches
      and press Enter. If the picture is upside down, choose 2 and it is fixed for you.
-   - download and install the display driver. Windows may ask once more to install a
+   - install the display driver included in this folder. Windows may ask once more to install a
      driver from "SignPath Foundation". Click "Install".
 
 4. When it says "All done!", the Display settings window opens. You will see a new, long,

@@ -15,8 +15,8 @@ comtypes               MIT                          https://github.com/enthought
 PyInstaller bootloader GPL 2 with bootloader exception, which allows distributing programs built
                        with it under any license    https://github.com/pyinstaller/pyinstaller
 
-Setup downloads, but does not include, the Virtual Display Driver (MIT License) from
-https://github.com/VirtualDrivers/Virtual-Display-Driver
+The driver folder contains the Virtual Display Driver 26.12.3, unmodified, MIT License
+(driver\LICENSE.txt), from https://github.com/VirtualDrivers/Virtual-Display-Driver
 
 Thermalright Monitor is not affiliated with or endorsed by Thermalright. No Thermalright software
 or files are included.

@@ -29,8 +29,9 @@ Hardware Ids. Other Thermalright USB panels use related protocols; see
 
 ## Install
 
-**No technical knowledge needed.** You need Windows 10 or 11 (64-bit), the panel's USB cable plugged in,
-and an internet connection during setup.
+**No technical knowledge needed.** You need Windows 10 or 11 (64-bit) and the panel's USB cable plugged in.
+The download includes everything else (the program, its runtime and the display driver), so setup
+works offline and nothing else needs installing.
 
 1. Go to the [**latest release**](https://github.com/call-in-code/thermalright-monitor/releases/latest) and
    download the `ThermalrightMonitor-….zip` file under **Assets**.
@@ -62,8 +63,8 @@ virtual monitor, and lets TRCC start with Windows again if setup had turned that
 ## What setup changes
 
 - Installs the program to `C:\Program Files\Thermalright Monitor`.
-- Downloads the signed [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
-  26.12.3 from its GitHub release, checks its SHA-256 and signature, and adds one virtual monitor at the
+- Installs the signed [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
+  26.12.3 (included in the download, unmodified, x64 and ARM64), checks its signature, and adds one virtual monitor at the
   panel's resolution (settings in `C:\VirtualDisplayDriver\vdd_settings.xml`). If Virtual Display Driver
   is already installed, it asks first and keeps a backup of your settings.
 - Registers a **Thermalright Monitor** task that starts streaming when you sign in.

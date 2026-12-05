@@ -7,8 +7,9 @@
 
   1. Closes TRCC (Thermalright's own app) and stops it starting with Windows, if the user agrees.
   2. Checks the panel answers, shows a test picture and asks whether it is the right way up.
-  3. Downloads the signed Virtual Display Driver (VirtualDrivers/Virtual-Display-Driver), checks its
-     SHA-256 and signature, and adds one virtual monitor at the panel's resolution.
+  3. Installs the signed Virtual Display Driver (VirtualDrivers/Virtual-Display-Driver) bundled in the
+     download, after checking its signature, with one virtual monitor at the panel's resolution.
+     (From a source checkout it downloads the same release and checks its SHA-256.)
   4. Installs the program to Program Files and starts it at every sign-in.
   5. Adds "Thermalright Monitor" to Settings > Apps so it can be uninstalled like any app.
 
@@ -308,6 +309,18 @@ public static class TrmRootDevice {
     [TrmRootDevice]::Create($Inf, $HardwareId)
 }
 
+function Get-DriverArchitecture {
+    # Ask the processor, not this PowerShell process, which may be running under emulation.
+    switch ((Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture) {
+        9 { return 'x64' }
+        12 {
+            if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-WithMessage 'Windows on ARM needs Windows 11 for this program.' }
+            return 'arm64'
+        }
+        default { Stop-WithMessage 'This needs a 64-bit Intel/AMD or ARM processor.' }
+    }
+}
+
 function Install-VirtualMonitor($Panel, $State) {
     Write-Step 'Adding the virtual monitor'
     $existing = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains $VddHardwareId }
@@ -320,25 +333,33 @@ function Install-VirtualMonitor($Panel, $State) {
         }
     }
 
-    New-Item -ItemType Directory -Force $DataDir | Out-Null
-    $zip = Join-Path $DataDir "vdd-$VddVersion.zip"
-    Write-Note "Downloading Virtual Display Driver $VddVersion from GitHub..."
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -Uri $VddUrl -OutFile $zip -UseBasicParsing
+    $arch = Get-DriverArchitecture
+    $bundled = Join-Path (Split-Path -Parent $PSScriptRoot) "driver\$arch"
+    if (Test-Path (Join-Path $bundled 'MttVDD.inf')) {
+        $dir = $bundled
     }
-    catch { Stop-WithMessage "Could not download the display driver. Check the internet connection and try again.`n$_" }
-    $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-    if ($hash -ne $VddSha256) { Remove-Item $zip; Stop-WithMessage "The downloaded driver is not the expected file (SHA-256 $hash)." }
-
-    $dir = Join-Path $DataDir "vdd-$VddVersion"
-    if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-    Expand-Archive -Path $zip -DestinationPath $dir
+    else {
+        # Source checkout: fetch the same release the download bundles.
+        if ($arch -ne 'x64') { Stop-WithMessage 'From a source checkout only x64 is supported; use the release download.' }
+        New-Item -ItemType Directory -Force $DataDir | Out-Null
+        $zip = Join-Path $DataDir "vdd-$VddVersion.zip"
+        Write-Note "Downloading Virtual Display Driver $VddVersion from GitHub..."
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -Uri $VddUrl -OutFile $zip -UseBasicParsing
+        }
+        catch { Stop-WithMessage "Could not download the display driver. Check the internet connection and try again.`n$_" }
+        $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+        if ($hash -ne $VddSha256) { Remove-Item $zip; Stop-WithMessage "The downloaded driver is not the expected file (SHA-256 $hash)." }
+        $dir = Join-Path $DataDir "vdd-$VddVersion"
+        if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+        Expand-Archive -Path $zip -DestinationPath $dir
+    }
     $inf = Get-ChildItem -Recurse -Path $dir -Filter 'MttVDD.inf' | Select-Object -First 1
     $sig = Get-AuthenticodeSignature (Join-Path $inf.DirectoryName 'MttVDD.dll')
-    if ($sig.Status -ne 'Valid') { Stop-WithMessage "The driver's digital signature is not valid ($($sig.Status))." }
-    Write-Ok 'Driver downloaded and verified.'
+    if ($sig.Status -ne 'Valid') { Stop-WithMessage "The display driver's digital signature is not valid ($($sig.Status))." }
+    Write-Ok "Display driver ($arch) verified."
 
     $settings = Join-Path $VddConfigDir 'vdd_settings.xml'
     if ((Test-Path $settings) -and -not (Test-Path "$settings.before-thermalright-monitor")) {
@@ -355,13 +376,16 @@ function Install-VirtualMonitor($Panel, $State) {
     if ($LASTEXITCODE -notin 0, 259, 3010) { Stop-WithMessage "Windows could not install the display driver:`n$out" }
     if ($existing) { $existing | ForEach-Object { pnputil /restart-device $_.InstanceId | Out-Null } }
 
-    Add-Type -AssemblyName System.Windows.Forms
-    for ($i = 0; $i -lt 30; $i++) {
-        if ([System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.Width -eq $Panel.Width -and $_.Bounds.Height -eq $Panel.Height }) {
+    # Ask a fresh process each time: .NET caches the screen list inside a running process.
+    $probe = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens | ForEach-Object { '{0}x{1}' -f `$_.Bounds.Width, `$_.Bounds.Height }"
+    $want = "$($Panel.Width)x$($Panel.Height)"
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline) {
+        if ((powershell -NoProfile -Command $probe) -contains $want) {
             Write-Ok "Windows now has a $($Panel.Width) x $($Panel.Height) monitor."
             return
         }
-        Start-Sleep -Seconds 1
+        Start-Sleep -Seconds 2
     }
     Write-Note 'The new monitor has not appeared yet. If the panel stays dark after this, restart the computer.'
 }
