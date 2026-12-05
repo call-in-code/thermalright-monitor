@@ -1,17 +1,22 @@
-"""Mirror a Windows monitor onto the panel."""
+"""Mirror a Windows monitor onto the panel, following the settings file."""
 from __future__ import annotations
 
+import ctypes
 import logging
 import re
+import sys
 import time
+from dataclasses import replace
 
 import usb.core
-from PIL import Image
+from PIL import Image, ImageEnhance
 
-from .imaging import prepare, to_jpeg
+from .config import ConfigWatcher, Settings, write_status
+from .imaging import prepare, test_card, to_jpeg
 from .protocol import LyDisplay, PanelInfo, ProtocolError
 
 KEEPALIVE_S = 1.0
+TEST_CARD_S = 10
 log = logging.getLogger(__name__)
 
 _OUTPUT_RE = re.compile(r"Device\[(\d+)\] Output\[(\d+)\]: Res:\((\d+), (\d+)\)")
@@ -27,55 +32,108 @@ def find_camera(size: tuple[int, int]):
     return None
 
 
-def frame_to_jpeg(frame, panel: PanelInfo, quality: int) -> bytes:
+def effective_panel(panel: PanelInfo, settings: Settings, rotate: str) -> PanelInfo:
+    if rotate != "auto":
+        return replace(panel, rotate_180=rotate == "180")
+    return replace(panel, rotate_180=panel.rotate_180 != settings.flip)
+
+
+def render(img: Image.Image, panel: PanelInfo, settings: Settings) -> bytes:
+    img = prepare(img, panel)
+    if settings.brightness < 100:
+        img = ImageEnhance.Brightness(img).enhance(settings.brightness / 100)
+    return to_jpeg(img, settings.quality)
+
+
+def frame_to_image(frame) -> Image.Image:
     h, w = frame.shape[:2]
-    img = Image.frombuffer("RGB", (w, h), frame.tobytes(), "raw", "BGRX", 0, 1)
-    return to_jpeg(prepare(img, panel), quality)
+    return Image.frombuffer("RGB", (w, h), frame.tobytes(), "raw", "BGRX", 0, 1)
 
 
-def run(fps: float = 30, quality: int = 85, rotate: str = "auto") -> None:
+def single_instance() -> bool:
+    """Hold a named mutex for the life of the process; False if another stream already holds it."""
+    if sys.platform != "win32":
+        return True
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    single_instance.handle = kernel32.CreateMutexW(None, False, "Local\\ThermalrightMonitorStream")
+    return kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+def run(rotate: str = "auto") -> None:
     """Stream forever, reconnecting when the panel or the monitor goes away."""
-    frame_s = 1.0 / fps
-    display = LyDisplay(rotate=rotate)
+    if not single_instance():
+        log.info("another stream is already running; exiting")
+        return
+    watcher = ConfigWatcher()
+    display = LyDisplay()
     cam = None
     while True:
+        settings = watcher.poll()
         try:
-            if display.info is None or display.dev is None:
+            if not settings.enabled:
+                if display.dev is not None:
+                    black = Image.new("RGB", display.info.size)
+                    display.send_jpeg(to_jpeg(black))
+                    display.close()
+                    log.info("turned off in settings")
+                write_status(state="off")
+                time.sleep(1)
+                continue
+
+            if display.dev is None:
                 panel = display.open()
                 log.info("panel %s connected: %dx%d (model %d, sub %d)", panel.device_id,
                          panel.width, panel.height, panel.model_code, panel.sub_code)
-            panel = display.info
             if cam is None:
-                cam = find_camera(panel.size)
+                cam = find_camera(display.info.size)
                 if cam is None:
-                    log.warning("no %dx%d monitor found; is the virtual display installed?", *panel.size)
+                    log.warning("no %dx%d monitor found; is the virtual display installed?", *display.info.size)
+                    write_status(state="no-monitor", width=display.info.width, height=display.info.height)
                     time.sleep(2)
                     continue
                 log.info("capturing %dx%d monitor", cam.width, cam.height)
 
-            jpeg, last_sent = None, 0.0
-            frames, window_start = 0, time.monotonic()
+            last_image, last_sent, last_key = None, 0.0, None
+            frames, window_start, status_at = 0, time.monotonic(), 0.0
+            fps_now = 0.0
             while True:
                 start = time.monotonic()
+                settings = watcher.poll()
+                if not settings.enabled:
+                    break
+                panel = effective_panel(display.info, settings, rotate)
+                key = (panel.rotate_180, settings.brightness, settings.quality)
+
                 frame = cam.grab()  # None when nothing changed since the last grab
                 if frame is not None:
-                    jpeg = frame_to_jpeg(frame, panel, quality)
-                if jpeg is not None and (frame is not None or start - last_sent >= KEEPALIVE_S):
-                    display.send_jpeg(jpeg)
-                    last_sent = start
+                    last_image = frame_to_image(frame)
+                testing = time.time() < settings.test_until
+                source = test_card(panel.width, panel.height) if testing else last_image
+                changed = frame is not None or testing or key != last_key
+                if source is not None and (changed or start - last_sent >= KEEPALIVE_S):
+                    display.send_jpeg(render(source, panel, settings))
+                    last_sent, last_key = start, key
                     frames += 1
-                if start - window_start >= 60:
-                    log.info("%.1f fps over the last minute", frames / (start - window_start))
+
+                if start - window_start >= 2:
+                    fps_now = frames / (start - window_start)
                     frames, window_start = 0, start
-                time.sleep(max(0.0, frame_s - (time.monotonic() - start)))
-        except ProtocolError:
+                if start - status_at >= 1:
+                    status_at = start
+                    write_status(state="test" if testing else "streaming", fps=round(fps_now, 1),
+                                 width=panel.width, height=panel.height, panel_id=panel.device_id)
+                time.sleep(max(0.0, 1.0 / settings.fps - (time.monotonic() - start)))
+        except ProtocolError as exc:
+            write_status(state="error", error=str(exc))
             raise  # unknown panel: retrying will not help
         except FileNotFoundError:
-            time.sleep(2)  # panel not plugged in
+            write_status(state="no-panel")
+            time.sleep(2)
         except usb.core.USBError as exc:
             log.warning("usb error: %s; reconnecting", exc)
+            write_status(state="no-panel", error=str(exc))
             display.close()
-            display.info = None
             time.sleep(2)
         except Exception as exc:  # display topology changes surface as assorted DXGI/COM errors
             log.warning("capture error: %r; looking for the monitor again", exc)

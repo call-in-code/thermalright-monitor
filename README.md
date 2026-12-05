@@ -44,7 +44,9 @@ works offline and nothing else needs installing.
 5. When it says **All done!**, drag the new thin monitor to the right place in
    **Settings › System › Display** and click **Apply**.
 
-The panel then works by itself every time you sign in. The download includes a **READ ME FIRST.txt**
+The panel then works by itself every time you sign in. Open **Thermalright Monitor** from the Start menu
+to see its status, switch it off and on, change the brightness, turn the picture upside down, choose
+how smooth it is, or show the test picture. The download includes a **READ ME FIRST.txt**
 with the same steps and help for common problems.
 
 ### Uninstall
@@ -55,8 +57,9 @@ virtual monitor, and lets TRCC start with Windows again if setup had turned that
 ### If something doesn't work
 
 - **"The panel did not answer"**: check the USB cable and close TRCC, including its icon next to the clock.
-- **The panel stays dark after setup**: restart the computer; if it's still dark, run Install.cmd again.
-- **The picture is upside down**: run Install.cmd again and choose "It is upside down" at the test picture.
+- **The panel stays dark after setup**: open **Thermalright Monitor** from the Start menu, which says what's wrong;
+  otherwise restart the computer; if it's still dark, run Install.cmd again.
+- **The picture is upside down**: open **Thermalright Monitor** from the Start menu and choose **Upside down**.
 - **Anything else**: [open an issue](https://github.com/call-in-code/thermalright-monitor/issues) with
   everything shown in the setup window. The log is `C:\ProgramData\Thermalright Monitor\trmonitor.log`.
 
@@ -67,7 +70,9 @@ virtual monitor, and lets TRCC start with Windows again if setup had turned that
   26.12.3 (included in the download, unmodified, x64 and ARM64), checks its signature, and adds one virtual monitor at the
   panel's resolution (settings in `C:\VirtualDisplayDriver\vdd_settings.xml`). If Virtual Display Driver
   is already installed, it asks first and keeps a backup of your settings.
-- Registers a **Thermalright Monitor** task that starts streaming when you sign in.
+- Registers a **Thermalright Monitor** task that starts streaming when you sign in, and adds a
+  **Thermalright Monitor** Start menu shortcut for the settings. Settings are kept in
+  `C:\ProgramData\Thermalright Monitor\config.json`.
 - With your permission, closes TRCC and turns off its start-up entries (restored on uninstall).
 - Adds Thermalright Monitor to Settings › Apps.
 
@@ -92,11 +97,12 @@ trmonitor info            what the panel reports (id, resolution, orientation)
 trmonitor test            show a test card
 trmonitor send IMAGE      show one image
 trmonitor stream          mirror the matching monitor onto the panel (what the sign-in task runs)
+trmonitor settings        open the settings window
 trmonitor bench           measure how many frames per second the panel accepts
 ```
 
-`--rotate auto|0|180` overrides the orientation for any command. `stream` also takes `--fps` (default 30)
-and `--quality` (JPEG quality, default 85).
+`--rotate auto|0|180` overrides the orientation for any command. `stream` follows the settings file
+(on/off, brightness, upside down, frames per second, JPEG quality) and reloads it within a second of a change.
 
 To build the download, run `packaging\build.ps1`; it writes `dist\ThermalrightMonitor-<version>.zip`.
 Pushing a tag `v<version>` makes GitHub Actions build it and publish a release.

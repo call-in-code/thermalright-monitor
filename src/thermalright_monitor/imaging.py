@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -27,6 +28,7 @@ def to_jpeg(img: Image.Image, quality: int = 85) -> bytes:
         quality -= 10
 
 
+@lru_cache(maxsize=4)
 def test_card(width: int, height: int) -> Image.Image:
     """Colour bars with labelled corners, to check orientation and visible area."""
     img = Image.new("RGB", (width, height))

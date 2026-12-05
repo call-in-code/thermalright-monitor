@@ -12,7 +12,7 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=hiddenimports,
-    excludes=["tkinter", "cv2"],
+    excludes=["cv2"],
 )
 pyz = PYZ(a.pure)
 

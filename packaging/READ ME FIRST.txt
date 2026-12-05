@@ -47,6 +47,20 @@ That's it. The panel now starts working by itself every time you sign in to Wind
 You can delete this folder.
 
 
+SETTINGS
+--------
+Open "Thermalright Monitor" from the Start menu. There you can:
+
+- see whether the panel is working
+- switch the panel off and on
+- change the brightness
+- turn the picture upside down
+- choose how smooth the picture is (lower uses less of the computer)
+- show the test picture
+
+Changes apply straight away.
+
+
 TIPS
 ----
 - To put something on the panel, drag a window onto it, the same as with a second monitor.
@@ -72,10 +86,11 @@ SOMETHING NOT WORKING?
     (right-click it and choose Exit). Then try again.
 
 The panel stays dark after setup said "All done!"
-    Restart the computer. If it is still dark, run Install.cmd again.
+    Open "Thermalright Monitor" from the Start menu: it says what is wrong.
+    Otherwise restart the computer. If it is still dark, run Install.cmd again.
 
 The picture is upside down, or in the wrong place
-    Run Install.cmd again and choose "It is upside down" at the test picture.
+    Open "Thermalright Monitor" from the Start menu and choose "Upside down".
     To change where the panel is on your desk, use Display settings (see step 4).
 
 Windows says it can't install the driver

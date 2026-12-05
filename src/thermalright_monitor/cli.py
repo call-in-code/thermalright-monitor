@@ -39,7 +39,13 @@ def cmd_send(args) -> None:
 def cmd_stream(args) -> None:
     from .stream import run
 
-    run(args.fps, args.quality, args.rotate)
+    run(args.rotate)
+
+
+def cmd_settings(args) -> None:
+    from .gui import main as gui_main
+
+    gui_main()
 
 
 def cmd_bench(args) -> None:
@@ -71,10 +77,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--quality", type=int, default=90)
     p.set_defaults(func=cmd_send)
 
-    p = sub.add_parser("stream", help="mirror the matching Windows monitor onto the panel")
-    p.add_argument("--fps", type=float, default=30)
-    p.add_argument("--quality", type=int, default=85)
-    p.set_defaults(func=cmd_stream)
+    sub.add_parser("stream", help="mirror the matching Windows monitor onto the panel, following the "
+                                  "settings file").set_defaults(func=cmd_stream)
+    sub.add_parser("settings", help="open the settings window").set_defaults(func=cmd_settings)
 
     p = sub.add_parser("bench", help="measure how fast the panel accepts frames")
     p.add_argument("--frames", type=int, default=120)

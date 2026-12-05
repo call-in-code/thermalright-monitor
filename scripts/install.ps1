@@ -37,6 +37,7 @@ $TaskName = 'Thermalright Monitor'
 $InstallDir = Join-Path $env:ProgramFiles 'Thermalright Monitor'
 $DataDir = Join-Path $env:ProgramData 'Thermalright Monitor'
 $StateFile = Join-Path $InstallDir 'install-state.json'
+$StartMenuShortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Thermalright Monitor.lnk'
 $UninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ThermalrightMonitor'
 $IssuesUrl = 'https://github.com/call-in-code/thermalright-monitor/issues'
 
@@ -78,7 +79,7 @@ function Read-Choice([string]$Question, [string[]]$Options) {
 
 function Get-State {
     if (Test-Path $StateFile) { return Get-Content -Raw $StateFile | ConvertFrom-Json }
-    return [pscustomobject]@{ installedDriver = $false; rotate = 'auto'; disabledStartup = @() }
+    return [pscustomobject]@{ installedDriver = $false; disabledStartup = @() }
 }
 
 function Save-State($State) {
@@ -201,11 +202,30 @@ function Wait-ForPanel([string]$Exe) {
     }
 }
 
-function Select-Rotation([string]$Exe, $Panel, $State) {
+function Get-Settings {
+    # Shared with the settings window (src/thermalright_monitor/config.py).
+    $file = Join-Path $DataDir 'config.json'
+    if (Test-Path $file) {
+        try { return Get-Content -Raw $file | ConvertFrom-Json } catch { }
+    }
+    return [pscustomobject]@{}
+}
+
+function Save-Settings([bool]$Flip) {
+    $settings = Get-Settings
+    $settings | Add-Member -Force -NotePropertyName flip -NotePropertyValue $Flip
+    $settings | Add-Member -Force -NotePropertyName enabled -NotePropertyValue $true
+    New-Item -ItemType Directory -Force $DataDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $DataDir 'config.json'), ($settings | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+}
+
+function Select-Flip([string]$Exe, $Panel) {
+    # Returns whether to turn the picture upside down relative to the panel's own orientation.
     Write-Step 'Checking the picture'
-    $rotate = if ($State.rotate) { $State.rotate } else { 'auto' }
-    if ($Unattended) { return $rotate }
+    $flip = [bool](Get-Settings).flip
+    if ($Unattended) { return $flip }
     while ($true) {
+        $rotate = if ($Panel.AutoRotate180 -ne $flip) { '180' } else { '0' }
         $r = Invoke-Trmonitor $Exe @('--rotate', $rotate, 'test')
         if (-not $r.Ok) { Stop-WithMessage "Could not show the test picture:`n$($r.Text)" }
         Write-Note 'Look at the panel now. It should show coloured stripes with an orange border,'
@@ -216,10 +236,9 @@ function Select-Rotation([string]$Exe, $Panel, $State) {
             'Nothing changed on the panel',
             'Something else is wrong (cut off, stretched, garbled)')
         switch ($choice) {
-            1 { Write-Ok 'Picture confirmed.'; return $rotate }
+            1 { Write-Ok 'Picture confirmed.'; return $flip }
             2 {
-                $current180 = if ($rotate -eq 'auto') { $Panel.AutoRotate180 } else { $rotate -eq '180' }
-                $rotate = if ($current180) { '0' } else { '180' }
+                $flip = -not $flip
                 Write-Note 'Turning the picture around. Look again:'
             }
             3 { Stop-WithMessage ("The panel accepted the picture but did not show it. Unplug the panel's USB cable, " +
@@ -390,12 +409,12 @@ function Install-VirtualMonitor($Panel, $State) {
     Write-Note 'The new monitor has not appeared yet. If the panel stays dark after this, restart the computer.'
 }
 
-function Register-Stream([string]$ProgramDir, [string]$Rotate) {
+function Register-Stream([string]$ProgramDir) {
     Write-Step 'Starting the panel at every sign-in'
     $exe = Join-Path $ProgramDir 'trmonitor-background.exe'
     $log = Join-Path $DataDir 'trmonitor.log'
     $user = Get-InteractiveUser
-    $action = New-ScheduledTaskAction -Execute $exe -Argument "--log `"$log`" --rotate $Rotate stream" -WorkingDirectory $ProgramDir
+    $action = New-ScheduledTaskAction -Execute $exe -Argument "--log `"$log`" stream" -WorkingDirectory $ProgramDir
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
@@ -415,7 +434,20 @@ function Register-Stream([string]$ProgramDir, [string]$Rotate) {
     Write-Note "It was started but has not reported in yet. If the panel stays dark, restart the computer; the log is $log"
 }
 
-function Register-App([string]$Rotate) {
+function New-StartMenuShortcut([string]$ProgramDir) {
+    $exe = Join-Path $ProgramDir 'trmonitor-background.exe'
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($StartMenuShortcut)
+    $link.TargetPath = $exe
+    $link.Arguments = 'settings'
+    $link.WorkingDirectory = $ProgramDir
+    $link.Description = 'Settings for the Thermalright LCD panel'
+    $link.IconLocation = "$env:SystemRoot\System32\imageres.dll,-27"  # the Windows display icon
+    $link.Save()
+    Write-Ok "Added 'Thermalright Monitor' to the Start menu for the settings."
+}
+
+function Register-App {
     New-Item -Path $UninstallKey -Force | Out-Null
     $values = @{
         DisplayName     = 'Thermalright Monitor'
@@ -449,14 +481,14 @@ try {
     Stop-OurStream
     Disable-Trcc $state
     $panel = Wait-ForPanel $exe
-    $rotate = Select-Rotation $exe $panel $state
-    $state.rotate = $rotate
-    Save-State $state
+    $flip = Select-Flip $exe $panel
 
     $programDir = Copy-Program $source
+    Save-Settings $flip
     Install-VirtualMonitor $panel $state
-    Register-Stream $programDir $rotate
-    Register-App $rotate
+    Register-Stream $programDir
+    New-StartMenuShortcut $programDir
+    Register-App
     Save-State $state
 
     Write-Host ''
@@ -465,6 +497,9 @@ try {
     Write-Host 'Next: in Display settings (Settings > System > Display), drag the small monitor that is'
     Write-Host "$($panel.Width) x $($panel.Height) to where the panel sits on your desk, then click Apply."
     Write-Host 'You can drag windows, videos or widgets onto it like any other screen.'
+    Write-Host ''
+    Write-Host 'To change brightness, turn the picture around or switch the panel off, open'
+    Write-Host '"Thermalright Monitor" from the Start menu.'
     Write-Host ''
     Write-Host 'You can delete the downloaded folder. To remove everything later, go to'
     Write-Host 'Settings > Apps > Installed apps > Thermalright Monitor > Uninstall.'

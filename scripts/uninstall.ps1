@@ -16,6 +16,7 @@ $InstallDir = Join-Path $env:ProgramFiles 'Thermalright Monitor'
 $DataDir = Join-Path $env:ProgramData 'Thermalright Monitor'
 $StateFile = Join-Path $InstallDir 'install-state.json'
 $VddConfigDir = 'C:\VirtualDisplayDriver'
+$StartMenuShortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Thermalright Monitor.lnk'
 $UninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ThermalrightMonitor'
 
 function Write-Ok([string]$Text) { Write-Host "   OK  $Text" -ForegroundColor Green }
@@ -78,6 +79,7 @@ try {
     }
 
     Remove-Item -Path $UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path $StartMenuShortcut -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue
 
     if (Test-Path $InstallDir) {
