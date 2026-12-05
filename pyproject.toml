@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thermalright-monitor"
+dynamic = ["version"]
+description = "Use Thermalright LCD panels (Trofeo Vision and similar) as a normal monitor."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "pyusb>=1.2",
+    "libusb-package>=1.0",
+    "pillow>=10",
+    "dxcam>=0.0.5; sys_platform == 'win32'",
+]
+keywords = ["thermalright", "trofeo", "lcd", "usb", "monitor", "virtual-display"]
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+trmonitor = "thermalright_monitor.cli:main"
+
+[project.gui-scripts]
+trmonitor-background = "thermalright_monitor.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "thermalright_monitor.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
